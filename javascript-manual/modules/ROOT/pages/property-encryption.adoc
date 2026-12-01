@@ -11,6 +11,7 @@ broad strokes:
 4. instantiate a driver object with the encryption profile -> queries via this driver can enc/dec with this profile
 
 
+[#master-key]
 === Master key
 
 The master key is a 32-byte (256-bit) `Uint8Array`. This key is used to generate the Data Encryption Keys later used to encrypt/decrypt values.
@@ -24,6 +25,7 @@ let masterKey = string2bytes.encode("PatriarchalBirdRadiatesWarmHeats")
 ----
 
 
+[#encryption-profile]
 === Encryption profile
 
 An encryption profile is a mistery.
@@ -206,7 +208,7 @@ let driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
 });
 ----
 
-
+[#encrypt-store]
 == Encrypt and store encrypted properties
 
 The driver exposes its encryption features via link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/driver.js~Driver.html#instance-member-encryption[`driver.encryption`].
@@ -246,6 +248,8 @@ var result = await driver.executeQuery(`
 );
 ----
 
+
+[#decrypt]
 == Decrypt property values
 
 The method link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-decrypt[`.decrypt`] allows to decrypt an encrypted value.
@@ -280,60 +284,45 @@ await driver.encryption.decrypt({
 [#caching]
 == Caching
 
-The <<envelope-profile>> supports 2 related caches:
+An <<encryption-profile>> supports two types of caching:
 
 * <<key-cache>>
 * <<key-alias-index>>
 
+both can be configured when creating the profile.
+
 [NOTE]
 Each profile instance maintains its own dedicated caches.
+
+[NOTE]
+Key operations via the <<encapsulated-key-record-repository>> automatically update the caches accordingly.
+
+
 
 [#key-cache]
 === Key Cache
 
-The driver caches decapsulated data encryption keys by default to avoid repeatedly resolving and decapsulating the same
+Decapsulated data encryption keys are cached by default to avoid repeatedly resolving and decapsulating the same
 key.
 
-Depending on the <<key-encapsulation-service>> and <<encapsulated-key-record-repository>> implementations, resolving a
-key may require network exchanges. Caching can therefore reduce the number of repeated key resolution operations.
+The key cache is bounded and uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries whose TTL has expired are treated as cache misses and are not used.
 
-The key cache is keyed by the key's globally unique identifier and has a configurable maximum size and time-to-live
-(TTL). The default size is `100` and TTL is `15` minutes.
-
-The key cache can be configured when creating an <<envelope-profile>>:
+The key cache is keyed by the key's globally unique identifier and has a configurable maximum size and time-to-live (TTL). The default size is `100` and TTL is `15` minutes.
 
 .Configure Key Cache
 [source, javascript]
 ----
 new EnvelopeEncryptionProfile({
-    name: "main",
-    encapsulationService: encapsulationService,
-    keyRepository: new KeyRepo(),
-    keyCacheTTL: 10 * 60 * 1000 // <1>
-    keyCacheMaxSize: 10 // <2>
+  name: "profile",
+  encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
+  keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
+  keyCacheTTL: 10 * 60 * 1000, // milliseconds
+  keyCacheMaxSize: 10
 })
 ----
 
-<1> Sets custom key cache TTL in milliseconds.
-<2> Sets custom key cache Size.
+You can disable the key cache by setting `keyCacheMaxSize` to `0`.
 
-The key cache is bounded and uses a least-recently-used (LRU) eviction policy when its configured maximum size is
-reached. Entries that have exceeded their configured TTL are treated as cache misses and are not used.
-
-The key cache can also be disabled by setting the max size to 0:
-
-.Disable Key Cache
-[source, javascript]
-----
-new EnvelopeEncryptionProfile({
-    name: "main",
-    encapsulationService: encapsulationService,
-    keyRepository: new KeyRepo(),
-    keyCacheMaxSize: 0 // <1>
-})
-----
-
-<1> Disables key cache.
 
 [#key-alias-index]
 === Key Alias Index
@@ -341,54 +330,31 @@ new EnvelopeEncryptionProfile({
 Aliases are resolved through a key alias index that maps aliases to key identifiers. The alias index does not contain
 key material.
 
+Like the key cache, the alias index is bounded and uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries that have exceeded their configured TTL are treated as cache misses and are not used.
+
 The alias index has its own configurable maximum size and TTL. The default size is `100` and TTL is `15` seconds.
 
-[NOTE]
-This allows alias mappings to expire independently of cached keys and limits the period for which a driver may use a
-stale alias after it has been reassigned.
-
-The alias index can be configured when creating an <<envelope-profile>>:
-
-.Customize Key Alias Index
+.Configure Key Alias Index
 [source, javascript]
 ----
 new EnvelopeEncryptionProfile({
-        name: "main",
-        encapsulationService: encapsService,
-        keyRepository: new KeyRepo(),
-        keyAliasIndexTTL: 10 * 1000 // <1>
-        keyAliasIndexMaxSize: 10 // <2>
+  name: "profile",
+  encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
+  keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
+  keyAliasIndexTTL: 10 * 1000, // milliseconds
+  keyAliasIndexMaxSize: 10
 })
 ----
 
-<1> Sets custom key alias index TTL in milliseconds.
-<2> Sets custom key alias index size.
+The key alias index is disabled when the key cache is disabled. You can also disable it independently by setting `keyAliasIndexMaxSize` to `0`.
 
-Like the key cache, the alias index is bounded and uses a least-recently-used (LRU) eviction policy when its configured
-maximum size is reached. Entries that have exceeded their configured TTL are treated as cache misses and are not used.
-
-The key alias index is disabled when the key cache is disabled. It can also be disabled independently:
-
-.Disable Key Alias Index
-[source, javascript]
-----
-new EnvelopeEncryptionProfile({
-        name: "main",
-        encapsulationService: encapsService,
-        keyRepository: new KeyRepo(),
-        keyAliasIndexMaxSize: 0 // <1>
-})
-----
-
-<1> Disables key alias index.
 
 [#fips-compliance]
 == FIPS Compliance
 
 Encryption features are backed by the WebCrypto API. When using Node.js, this API is called via Node.js' `crypto` implementation.
 To ensure that the cryptographic provider used by the driver is FIPS compliant, see the link:https://nodejs.org/api/crypto.html#fips-mode[Node Crypto Fips Mode Guide].
-If FIPS-compliance is a requirement, you are responsible for ensuring that the driver and its surrounding environment
-are configured appropriately.
+If FIPS-compliance is a requirement, you are responsible for ensuring that the driver and its surrounding environment are configured appropriately.
 
 == Full example
 
