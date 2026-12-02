@@ -162,7 +162,7 @@ If the master key is compromised, all data keys of the related encryption profil
 [source, javascript, test-id=prop-encrypt]
 ----
 let string2bytes = new TextEncoder();
-let masterKey = string2bytes.encode("PatriarchalBirdRadiatesWarmHeats")
+let masterKey = string2bytes.encode("OneKeyToRuleThemAllAndBindThem!!")
 ----
 
 
@@ -176,7 +176,7 @@ An encryption profile is a mistery.
 ----
 let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD)); // <.>
 let encProfile = new neo4j.EnvelopeEncryptionProfile({
-  name: "cute-panda", // <.>
+  name: "RingsOfPower", // <.>
   encapsulationService: neo4j.localKeyEncapsulationService(masterKey), // <.>
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j") // <.>
 });
@@ -211,7 +211,7 @@ Your application must implement the link:https://github.com/neo4j/neo4j-javascri
 - Each key must have a globally (i.e. across all profiles that use the same repository) unique and immutable identifier. The key alias is a mutable, application-level reference that can be reassigned to a different key over time.
 - Each non-void method must return an object of the following shape, with each `Function` yielding a `string`: +
 +
-[source, json]
+[source, text]
 ----
 {
   encapsulation: Function,  // encapsulated key
@@ -371,19 +371,21 @@ The driver exposes its encryption features via link:https://neo4j.com/docs/api/j
 .Create a data key and encrypt a piece of data
 [source, javascript, test-id=prop-encrypt]
 ----
-if (await driver.encryption.keyManager("cute-panda").findByAlias("data-key") == undefined) {
-  await driver.encryption.keyManager("cute-panda").create("data-key"); // <.>
+let keyManager = await driver.encryption.keyManager("RingsOfPower"); // <.>
+if (await keyManager.findByAlias("data-key") == undefined) {
+  await keyManager.create("data-key"); // <.>
 }
 
 let encryptedValue = await driver.encryption.encrypt({ // <.>
   value: "I am Batman", // <.>
   keyOptions: { alias: "data-key" }, // <.>
-  encryptionProfile: "cute-panda", // <.>
+  encryptionProfile: "RingsOfPower", // <.>
   aad: "Additional authenticated (not encrypted) data" // <.>
 });
 ----
 
-<.> `.keyManager` returns the encryption profile's xref:encapsulated-key-record-repository[`encapsulationService`]. Here a key `data-key` is generated if it doesn't exist already. You can refer to a key by either its alias or its ID.
+<.> `.keyManager` returns an instance of link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encapsulated-key-manager.js~EncapsulatedKeyManager.html[`EncapsulatedKeyManager`] for the encryption profile `RingsOfPower`. The key manager exposes all methods of the profile's `keyRepository`, but alters the return type of non-void functions to yield a link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L83[`EncapsulatedKey`].
+<.> A key aliased `data-key` is generated, if it doesn't exist already.
 <.> link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-encrypt[`.encrypt`] produces an encrypted value. It returns a `Int8Array` ready to be saved in a property in a Neo4j database.
 <.> Value to be encrypted. Can be any one of the xref:data-types.adoc[Neo4j-supported types].
 <.> Alias of the data key to use for encryption.
