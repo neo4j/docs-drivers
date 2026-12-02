@@ -9,6 +9,7 @@ Property Encryption allows Neo4j properties to be encrypted and decrypted on the
 This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
 ====
 
+[#setup]
 == Setup
 
 At a high level, the steps involved in setting up property encryption are:
@@ -441,12 +442,10 @@ await driver.encryption.decrypt({
 [#caching]
 == Caching
 
-An <<encryption-profile>> supports two types of caching:
+An <<encryption-profile>> supports two types of caching, both of which can be configured when creating an encryption profile:
 
 * <<key-cache>>
 * <<key-alias-index>>
-
-both can be configured when creating the profile.
 
 [NOTE]
 Each profile instance maintains its own dedicated caches.
@@ -530,6 +529,8 @@ Encryption features are backed by the WebCrypto API. When using Node.js, this AP
 To ensure that the cryptographic provider used by the driver is FIPS compliant, see the link:https://nodejs.org/api/crypto.html#fips-mode[Node Crypto Fips Mode Guide].
 If FIPS-compliance is a requirement, you are responsible for ensuring that the driver and its surrounding environment are configured appropriately.
 
+
+[#full-example]
 == Full example
 
 .A full example
