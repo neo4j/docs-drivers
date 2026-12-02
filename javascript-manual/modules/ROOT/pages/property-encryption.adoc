@@ -437,18 +437,6 @@ await driver.encryption.decrypt({
 ----
 ====
 
-////
-
-This is for docs-testing purposes only - closes the async function opened in setup.
-
-[source, javascript, test-id=prop-encrypt]
-----
-await driver.close();
-await keyDriver.close();
-})()
-----
-////
-
 
 [#caching]
 == Caching
@@ -478,11 +466,11 @@ The key cache is bounded and uses a least-recently-used (LRU) eviction policy wh
 The key cache is keyed by the key's globally unique identifier and has a configurable maximum size and time-to-live (TTL). The default size is `100` and TTL is `15` minutes.
 
 .Configure Key Cache
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
-new EnvelopeEncryptionProfile({
+new neo4j.EnvelopeEncryptionProfile({
   name: "profile",
-  encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
+  encapsulationService: neo4j.localKeyEncapsulationService(masterKey),
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
   keyCacheTTL: 10 * 60 * 1000, // <.>
   keyCacheMaxSize: 10 // <.>
@@ -506,11 +494,11 @@ Like the key cache, the alias index is bounded and uses a least-recently-used (L
 The alias index has its own configurable maximum size and TTL. The default size is `100` and TTL is `15` seconds.
 
 .Configure Key Alias Index
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
-new EnvelopeEncryptionProfile({
+new neo4j.EnvelopeEncryptionProfile({
   name: "profile",
-  encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
+  encapsulationService: neo4j.localKeyEncapsulationService(masterKey),
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
   keyAliasIndexTTL: 10 * 1000, // <.>
   keyAliasIndexMaxSize: 10 // <.>
@@ -521,6 +509,18 @@ new EnvelopeEncryptionProfile({
 <.> Cache max size, in number of entries.
 
 The key alias index is disabled when the key cache is disabled. To disable it independently, set `keyAliasIndexMaxSize` to `0`.
+
+////
+
+This is for docs-testing purposes only - closes the async function opened in setup.
+
+[source, javascript, test-id=prop-encrypt]
+----
+await driver.close();
+await keyDriver.close();
+})()
+----
+////
 
 
 [#fips-compliance]
