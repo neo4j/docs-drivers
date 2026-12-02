@@ -1,15 +1,156 @@
 = Property Encryption
+:page-role: new-6.3.0
 
+Property Encryption allows Neo4j properties to be encrypted and decrypted on the driver side.
+
+.Preview feature
+[IMPORTANT]
+====
+This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
+====
 
 == Setup
 
-broad strokes:
+At a high level, the steps involved in setting up property encryption are:
 
-1. define a masterkey, from which data keys are generated
-2. implement how data keys are to be stored and retrieved. example uses a neo4j database and thus require a driver instance for keys
-3. create an encryption profile
-4. instantiate a driver object with the encryption profile -> queries via this driver can enc/dec with this profile
+1. Define a master key. This key is used to generate the data encryption keys, used to encrypt property values.
+2. Implement how data encryption keys are to be stored and retrieved. You can find an example implementation that uses a Neo4j database as storage.
+3. Create an encryption profile, bundling all settings together.
+4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
 
+////
+
+This is for docs-testing purposes only - provides the necessary setup to later examples.
+
+[source, javascript, test-id=prop-encrypt]
+----
+import neo4j from 'neo4j-driver';
+
+const URI = 'neo4j://localhost';
+const USER = 'neo4j';
+const PASSWORD = 'verysecret';
+
+/**
+ * A sample EncapsulatedKeyRecordRepository implementation using Cypher 25.
+ */
+class Neo4jEncapsulatedKeyRecordRepository {
+  static CONSTRAINTS = [
+    `CYPHER 25
+    CREATE CONSTRAINT key_id IF NOT EXISTS
+    FOR (k:Key)
+    REQUIRE k.id IS UNIQUE`,
+    `CYPHER 25
+    CREATE CONSTRAINT key_alias IF NOT EXISTS
+    FOR (k:Key)
+    REQUIRE k.alias IS UNIQUE`
+  ];
+  static CREATE_QUERY = `CYPHER 25
+    CREATE(key: Key {
+      id: randomUUID(),
+      alias: $alias,
+      encapsulatedKey: $encapsulatedKey
+    })-[:HAS_METADATA]->(metadata:KeyMetadata $metadata)
+    RETURN key, metadata`;
+  static FIND_BY_ID_QUERY = `CYPHER 25
+    MATCH (key:Key {id: $id})-[:HAS_METADATA]->(metadata:KeyMetadata)
+    RETURN key, metadata
+    LIMIT 1`;
+  static FIND_BY_ALIAS_QUERY = `CYPHER 25
+      MATCH (key:Key {alias: $alias})-[:HAS_METADATA]->(metadata:KeyMetadata)
+      RETURN key, metadata
+      LIMIT 1`;
+  static SET_ALIAS_BY_ID_QUERY = `CYPHER 25
+      MATCH (key:Key {id: $id})
+      SET key.alias = $alias`;
+  static DELETE_BY_ID_QUERY = `CYPHER 25
+      MATCH (key:Key {id: $id})-[:HAS_METADATA]->(metadata:KeyMetadata)
+      DETACH DELETE key, metadata`;
+
+  static resultTransformer = async (r) => {
+    const record = (await r).records[0];
+
+    if (record == undefined) return undefined;
+
+    const result = {
+      encapsulation: () => record.get("key").properties.encapsulatedKey,
+      id: () => record.get("key").properties.id,
+      alias: () => record.get("key").properties.alias,
+      metadata: () => record.get("metadata").properties
+    };
+    return result;
+  };
+
+  driver;
+  database;
+
+  constructor(driver, database) {
+    this.driver = driver;
+    this.database = database;
+    this.createConstraints();
+  }
+
+  async createConstraints() {
+    for (const constraint of Neo4jEncapsulatedKeyRecordRepository.CONSTRAINTS) {
+      await this.driver.executeQuery(constraint, {}, { database: this.database });
+    }
+  }
+
+  async findById(id) {
+    var result = await this.driver.executeQuery(
+      Neo4jEncapsulatedKeyRecordRepository.FIND_BY_ID_QUERY,
+      { id },
+      {
+        database: this.database,
+        resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
+      }
+    );
+    return result;
+  }
+
+  async findByAlias(alias) {
+    var result = await this.driver.executeQuery(
+      Neo4jEncapsulatedKeyRecordRepository.FIND_BY_ALIAS_QUERY,
+      { alias }, {
+        database: this.database,
+        resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
+      }
+    );
+    return result;
+  }
+
+  async create(alias, encapsulatedKey, metadata) {
+    var result = await this.driver.executeQuery(
+      Neo4jEncapsulatedKeyRecordRepository.CREATE_QUERY,
+      { alias, encapsulatedKey, metadata },
+      {
+        database: this.database,
+        resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
+      }
+    );
+    return result;
+  }
+
+  async setAliasById(id, alias) {
+    await this.driver.executeQuery(
+      Neo4jEncapsulatedKeyRecordRepository.SET_ALIAS_BY_ID_QUERY,
+      { id, alias },
+      { database: this.database }
+    );
+  }
+
+  async deleteById(id) {
+    await this.driver.executeQuery(
+      Neo4jEncapsulatedKeyRecordRepository.DELETE_BY_ID_QUERY,
+      { id },
+      { database: this.database }
+    );
+  }
+
+}
+
+(async () => {
+----
+////
 
 [#master-key]
 === Master key
@@ -64,18 +205,31 @@ The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/cl
 ==== Encapsulated Key Record Repository
 
 The key repository stores the keys generated by the xref:key-encapsulation-service[Key Encapsulation Service], and provides helper methods to save, retrieve, and alter them.
-Your application must implement the link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L25[EncapsulatedKeyRecordRepository] interface.
 
-[NOTE]
-====
-Each key must have a globally (i.e. across all profiles that use the same repository) unique and immutable identifier. On the other hand, the key alias is a mutable, application-level reference that can be reassigned to a different key over time.
-====
+Your application must implement the link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L25[EncapsulatedKeyRecordRepository] interface (xref:Neo4jEncapsulatedKeyRecordRepository-impl[example below]). There's two further implementation constraints:
 
-An example implementation `Neo4jEncapsulatedKeyRecordRepository` is provided below: it relies on a Neo4j database to store the data encryption keys. It takes as parameters: a `Driver` object connected to the Neo4j instance, and the database name in which to store keys.
+- Each key must have a globally (i.e. across all profiles that use the same repository) unique and immutable identifier. The key alias is a mutable, application-level reference that can be reassigned to a different key over time.
+- Each non-void method must return an object of the following shape, with each `Function` yielding a `string`: +
++
+[source, json]
+----
+{
+  encapsulation: Function,  // encapsulated key
+  id: Function,             // key id
+  alias: Function,          // key alias
+  metadata: Function        // key metadata necessary for decapsulation
+}
+----
 
+[#Neo4jEncapsulatedKeyRecordRepository-impl]
 .EncapsulatedKeyRecordRepository implementation example
+====
+This example implementation relies on a Neo4j database to store the data encryption keys. It takes as parameters: a `Driver` object connected to the Neo4j instance, and the database name in which to store keys.
+
+.Neo4jEncapsulatedKeyRecordRepository implementation
 [source, javascript]
 ----
+// All queries prefixed with CYPHER 25 to pin the version
 class Neo4jEncapsulatedKeyRecordRepository {
   static CONSTRAINTS = [
     `CYPHER 25
@@ -193,6 +347,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
 
 }
 ----
+====
 
 
 [#driver-enc-profile]
@@ -201,7 +356,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
 To be able to use the encryption features in your application, instantiate the Neo4j driver passing the encryption profile(s) you want to use as value to the option link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/types.js~Config.html#instance-member-encryptionProfiles[`encryptionProfiles`].
 
 .Instantiate a driver with encryption profiles
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
 let driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
   encryptionProfiles: [encProfile]
@@ -214,7 +369,7 @@ let driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
 The driver exposes its encryption features via link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/driver.js~Driver.html#instance-member-encryption[`driver.encryption`].
 
 .Create a data key and encrypt a piece of data
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
 if (await driver.encryption.keyManager("cute-panda").findByAlias("data-key") == undefined) {
   await driver.encryption.keyManager("cute-panda").create("data-key"); // <.>
@@ -238,7 +393,7 @@ let encryptedValue = await driver.encryption.encrypt({ // <.>
 You can store an encrypted value as a regular property in a node or relationship: its value is opaque until decrypted.
 
 .Store an encrypted value as property
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
 var result = await driver.executeQuery(`
   MERGE (n:Encrypted {val: $encrypted})
@@ -255,9 +410,9 @@ var result = await driver.executeQuery(`
 The method link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-decrypt[`.decrypt`] allows to decrypt an encrypted value.
 
 .Decrypt an encrypted value
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
-await driver.encryption.decrypt({ 
+await driver.encryption.decrypt({
   ciphertext: result.records[0].get("val"), // <.>
   aad: "Additional authenticated (not encrypted) data" // <.>
 });
@@ -271,14 +426,24 @@ await driver.encryption.decrypt({
 If you don't want to provide the same AAD at decryption time, you can use the option `usePersistedAad: true`.
 
 .Skip AAD validation
-[source, javascript]
+[source, javascript, test-id=prop-encrypt]
 ----
-await driver.encryption.decrypt({ 
+await driver.encryption.decrypt({
   ciphertext: result.records[0].get("val"),
   usePersistedAdd: true
 });
 ----
 ====
+
+////
+
+This is for docs-testing purposes only - closes the async function opened in setup.
+
+[source, javascript, test-id=prop-encrypt]
+----
+})()
+----
+////
 
 
 [#caching]
@@ -298,7 +463,6 @@ Each profile instance maintains its own dedicated caches.
 Key operations via the <<encapsulated-key-record-repository>> automatically update the caches accordingly.
 
 
-
 [#key-cache]
 === Key Cache
 
@@ -316,12 +480,15 @@ new EnvelopeEncryptionProfile({
   name: "profile",
   encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
-  keyCacheTTL: 10 * 60 * 1000, // milliseconds
-  keyCacheMaxSize: 10
+  keyCacheTTL: 10 * 60 * 1000, // <.>
+  keyCacheMaxSize: 10 // <.>
 })
 ----
 
-You can disable the key cache by setting `keyCacheMaxSize` to `0`.
+<.> TTL value, in milliseconds.
+<.> Cache max size, in number of entries.
+
+To disable the key cache, set `keyCacheMaxSize` to `0`.
 
 
 [#key-alias-index]
@@ -341,12 +508,15 @@ new EnvelopeEncryptionProfile({
   name: "profile",
   encapsulationService: neo4j.localKeyEncapsulationService(masterkey),
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j"),
-  keyAliasIndexTTL: 10 * 1000, // milliseconds
-  keyAliasIndexMaxSize: 10
+  keyAliasIndexTTL: 10 * 1000, // <.>
+  keyAliasIndexMaxSize: 10 // <.>
 })
 ----
 
-The key alias index is disabled when the key cache is disabled. You can also disable it independently by setting `keyAliasIndexMaxSize` to `0`.
+<.> TTL value, in milliseconds.
+<.> Cache max size, in number of entries.
+
+The key alias index is disabled when the key cache is disabled. To disable it independently, set `keyAliasIndexMaxSize` to `0`.
 
 
 [#fips-compliance]
