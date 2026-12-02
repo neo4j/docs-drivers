@@ -177,7 +177,7 @@ An encryption profile is a mistery.
 let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD)); // <.>
 let encProfile = new neo4j.EnvelopeEncryptionProfile({
   name: "cute-panda", // <.>
-  encapsulationService: neo4j.localKeyEncapsulationService(masterkey), // <.>
+  encapsulationService: neo4j.localKeyEncapsulationService(masterKey), // <.>
   keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j") // <.>
 });
 ----
@@ -379,7 +379,7 @@ let encryptedValue = await driver.encryption.encrypt({ // <.>
   value: "I am Batman", // <.>
   keyOptions: { alias: "data-key" }, // <.>
   encryptionProfile: "cute-panda", // <.>
-  aad: "Additional authenticated (unencrypted) data" // <.>
+  aad: "Additional authenticated (not encrypted) data" // <.>
 });
 ----
 
@@ -430,7 +430,7 @@ If you don't want to provide the same AAD at decryption time, you can use the op
 ----
 await driver.encryption.decrypt({
   ciphertext: result.records[0].get("val"),
-  usePersistedAdd: true
+  usePersistedAad: true
 });
 ----
 ====
@@ -441,6 +441,8 @@ This is for docs-testing purposes only - closes the async function opened in set
 
 [source, javascript, test-id=prop-encrypt]
 ----
+await driver.close();
+await keyDriver.close();
 })()
 ----
 ////
@@ -661,11 +663,11 @@ class Neo4jEncapsulatedKeyRecordRepository {
 
     var keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD));
 
-    let masterkey = new Uint8Array(new ArrayBuffer(32));  // fake master, it's all 0s
+    let masterKey = new Uint8Array(new ArrayBuffer(32));  // fake master, it's all 0s
 
     let profile = new neo4j.EnvelopeEncryptionProfile({
       name: "profile1", //name of the encryption profile,
-      encapsulationService: neo4j.localKeyEncapsulationService(masterkey), //the service responsible for generating, encapsulating and decapsulating Data Encryption Keys (DEKs). The driver provides an implementation that uses a local 256-bit masterkey
+      encapsulationService: neo4j.localKeyEncapsulationService(masterKey), //the service responsible for generating, encapsulating and decapsulating Data Encryption Keys (DEKs). The driver provides an implementation that uses a local 256-bit masterkey
       keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j") // The place to store encapsulated DEKs, must be implemented by the user, an example implementation is provided further down.
     });
     var driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
