@@ -193,7 +193,7 @@ let encProfile = new neo4j.EnvelopeEncryptionProfile({
 ==== Key Encapsulation Service
 
 The Key Encapsulation Service is in charge of generating, encapsulating and decapsulating the keys used to encrypt and decrypt data.
-The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`], an implementation of the interface `KeyEncapsulationService` with the following specifics:
+The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`], an implementation of the interface link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/key-encapsulation-service.ts#L74[`KeyEncapsulationService`] with the following specifics:
 
 - *Encryption Key* -- AES-256
 - *Encryption algorithm* -- AES-GCM (`AES/GCM/NoPadding`)
