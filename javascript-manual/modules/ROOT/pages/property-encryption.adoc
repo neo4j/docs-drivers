@@ -4,6 +4,13 @@
 
 Property Encryption allows Neo4j properties to be encrypted and decrypted on the driver side.
 
+.Preview feature
+[IMPORTANT]
+====
+This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
+====
+
+
 == Overview
 
 At a high level, the steps involved in using up property encryption are:
@@ -12,12 +19,6 @@ At a high level, the steps involved in using up property encryption are:
 2. Implement how data encryption keys are to be stored and retrieved. You can find an example implementation that uses a Neo4j database as storage.
 3. Create an encryption profile, bundling all settings together.
 4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
-
-.Preview feature
-[IMPORTANT]
-====
-This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
-====
 
 
 [#encryption-profile]
