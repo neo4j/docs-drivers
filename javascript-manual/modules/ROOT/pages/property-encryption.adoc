@@ -1,23 +1,23 @@
 = Property Encryption
 :page-role: new-6.3.0
+:page-toclevels: 4
 
 Property Encryption allows Neo4j properties to be encrypted and decrypted on the driver side.
+
+== Overview
+
+At a high level, the steps involved in using up property encryption are:
+
+1. Define a master key. This key is used to generate the data encryption keys, used to encrypt property values. The key can live locally in your application, or as a secret on cloud providers.
+2. Implement how data encryption keys are to be stored and retrieved. You can find an example implementation that uses a Neo4j database as storage.
+3. Create an encryption profile, bundling all settings together.
+4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
 
 .Preview feature
 [IMPORTANT]
 ====
 This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
 ====
-
-[#setup]
-== Setup
-
-At a high level, the steps involved in setting up property encryption are:
-
-1. Define a master key. This key is used to generate the data encryption keys, used to encrypt property values.
-2. Implement how data encryption keys are to be stored and retrieved. You can find an example implementation that uses a Neo4j database as storage.
-3. Create an encryption profile, bundling all settings together.
-4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
 
 ////
 
@@ -153,11 +153,46 @@ class Neo4jEncapsulatedKeyRecordRepository {
 ----
 ////
 
-[#master-key]
-=== Master key
 
-The master key is a 32-byte (256-bit) `Uint8Array`. This key is used to generate the Data Encryption Keys later used to encrypt/decrypt values.
-If the master key is compromised, all data keys of the related encryption profile are affected.
+[#encryption-profile]
+== Encryption profile
+
+An encryption profile contains bundles together all the pieces needed to be able to generate data encryption keys and encrypt/decrypt data.
+
+.Define an encryption profile
+[source, javascript, subs="+macros,+quotes", test-skip]
+----
+let encProfile = new neo4j.EnvelopeEncryptionProfile({
+  name: "RingsOfPower", // <.>
+  encapsulationService: xref:key-encapsulation-service[KeyEncapsulationService], // <.>
+  keyRepository: xref:encapsulated-key-record-repository[EncapsulatedKeyRecordRepository] // <.>
+});
+----
+
+<.> Name of the encryption profile (needed when encrypting/decrypting values).
+<.> The service responsible for generating, encapsulating and decapsulating Data Encryption Keys, see xref:key-encapsulation-service[Key Encapsulation Service].
+<.> The place to store encapsulated Data Encryption Keys, see xref:encapsulated-key-record-repository[Encapsulated Key Record Repository].
+
+
+[#key-encapsulation-service]
+=== Key Encapsulation Service
+
+The Key Encapsulation Service is in charge of generating, encapsulating and decapsulating the keys used to encrypt and decrypt data.
+
+
+[#key-encapsulation-service-local]
+==== Local
+
+The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`], an implementation of the interface `KeyEncapsulationService` with the following specifics:
+
+- *Encryption Key* -- AES-256
+- *Encryption algorithm* -- AES-GCM (`AES/GCM/NoPadding`)
+- *Initialization vector (IV)* -- 12 bytes (96 bits)
+- *Authentication tag* -- 16 bytes (128 bits)
+- *Additional authenticated data (AAD)* -- optional
+
+It requires a _master key_, used to generate the Data Encryption Keys later used to encrypt/decrypt values.
+The master key is a 32-byte (256-bit) `Uint8Array`.
 
 .Create a master key
 [source, javascript, test-id=prop-encrypt]
@@ -166,48 +201,27 @@ let string2bytes = new TextEncoder();
 let masterKey = string2bytes.encode("OneKeyToRuleThemAllAndBindThem!!")
 ----
 
-
-[#encryption-profile]
-=== Encryption profile
-
-An encryption profile is a mistery.
-
-.Define an encryption profile
-[source, javascript, test-id=prop-encrypt]
+.An encryption profile with local encapsulation service
+[source, javascript, subs="+macros,+quotes", test-skip]
 ----
-let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD)); // <.>
 let encProfile = new neo4j.EnvelopeEncryptionProfile({
-  name: "RingsOfPower", // <.>
-  encapsulationService: neo4j.localKeyEncapsulationService(masterKey), // <.>
-  keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j") // <.>
+  name: "RingsOfPower",
+  encapsulationService: neo4j.localKeyEncapsulationService(masterKey),
+  keyRepository: xref:encapsulated-key-record-repository[EncapsulatedKeyRecordRepository]
 });
 ----
 
-<.> The `keyDriver` instance provides connection to a Neo4j instance in which data keys can be stored, and is needed for `Neo4jEncapsulatedKeyRecordRepository`.
-<.> Name of the encryption profile (needed when encrypting/decrypting values).
-<.> The service responsible for generating, encapsulating and decapsulating Data Encryption Keys, see xref:key-encapsulation-service[Key Encapsulation Service].
-<.> The place to store encapsulated Data Encryption Keys, see xref:encapsulated-key-record-repository[Encapsulated Key Record Repository].
-
-
-[#key-encapsulation-service]
-==== Key Encapsulation Service
-
-The Key Encapsulation Service is in charge of generating, encapsulating and decapsulating the keys used to encrypt and decrypt data.
-The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`], an implementation of the interface link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/key-encapsulation-service.ts#L74[`KeyEncapsulationService`] with the following specifics:
-
-- *Encryption Key* -- AES-256
-- *Encryption algorithm* -- AES-GCM (`AES/GCM/NoPadding`)
-- *Initialization vector (IV)* -- 12 bytes (96 bits)
-- *Authentication tag* -- 16 bytes (128 bits)
-- *Additional authenticated data (AAD)* -- optional
+[WARNING]
+If the master key is compromised, all data keys of the related encryption profile are affected.
 
 
 [#encapsulated-key-record-repository]
-==== Encapsulated Key Record Repository
+=== Encapsulated Key Record Repository
 
 The key repository stores the keys generated by the xref:key-encapsulation-service[Key Encapsulation Service], and provides helper methods to save, retrieve, and alter them.
 
-Your application must implement the link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L25[EncapsulatedKeyRecordRepository] interface (xref:Neo4jEncapsulatedKeyRecordRepository-impl[example below]). There's two further implementation constraints:
+Your application must implement the link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L25[EncapsulatedKeyRecordRepository] interface (xref:Neo4jEncapsulatedKeyRecordRepository-impl[example below]).
+There's two further implementation constraints:
 
 - Each key must have a globally (i.e. across all profiles that use the same repository) unique and immutable identifier. The key alias is a mutable, application-level reference that can be reassigned to a different key over time.
 - Each non-void method must return an object of the following shape, with each `Function` yielding a `string`: +
@@ -350,11 +364,24 @@ class Neo4jEncapsulatedKeyRecordRepository {
 ----
 ====
 
+The `Neo4jEncapsulatedKeyRecordRepository` implementation uses an extra `Driver` instance to connect to a Neo4j instance in which data keys can be stored.
+
+.An encryption profile with local encapsulation service and Neo4j key repository
+[source, javascript, test-id=prop-encrypt]
+----
+let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD));
+let encProfile = new neo4j.EnvelopeEncryptionProfile({
+  name: "RingsOfPower",
+  encapsulationService: neo4j.localKeyEncapsulationService(masterKey),
+  keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j")
+});
+----
+
 
 [#driver-enc-profile]
-=== Driver with encryption profile
+== Driver with encryption profile
 
-To be able to use the encryption features in your application, instantiate the Neo4j driver passing the encryption profile(s) you want to use as value to the option link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/types.js~Config.html#instance-member-encryptionProfiles[`encryptionProfiles`].
+To be able to use the encryption features in your application, instantiate the Neo4j driver passing the encryption profile(s) to the option link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/types.js~Config.html#instance-member-encryptionProfiles[`encryptionProfiles`].
 
 .Instantiate a driver with encryption profiles
 [source, javascript, test-id=prop-encrypt]
@@ -378,7 +405,7 @@ if (await keyManager.findByAlias("data-key") == undefined) {
 }
 
 let encryptedValue = await driver.encryption.encrypt({ // <.>
-  value: "I am Batman", // <.>
+  value: "It's a dangerous business, Frodo, going out your door.", // <.>
   keyOptions: { alias: "data-key" }, // <.>
   encryptionProfile: "RingsOfPower", // <.>
   aad: "Additional authenticated (not encrypted) data" // <.>
@@ -540,6 +567,7 @@ import neo4j from 'neo4j-driver';
 
 /**
  * A sample EncapsulatedKeyRecordRepository implementation using a Neo4j database and Cypher 25.
+ * All queries prefixed with CYPHER 25 to pin the version.
  */
 class Neo4jEncapsulatedKeyRecordRepository {
   static CONSTRAINTS = [
@@ -660,46 +688,58 @@ class Neo4jEncapsulatedKeyRecordRepository {
 
 
 (async () => {
-    const URI = 'neo4j://localhost';
-    const USER = 'neo4j';
-    const PASSWORD = 'verysecret';
+  const URI = '<database-uri>';
+  const USER = '<username>';
+  const PASSWORD = '<password>';
 
-    var keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD));
+  // The `keyDriver` instance provides connection to a Neo4j instance in which data keys
+  // can be stored, and is needed for `Neo4jEncapsulatedKeyRecordRepository`.
+  let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD));
 
-    let masterKey = new Uint8Array(new ArrayBuffer(32));  // fake master, it's all 0s
+  let string2bytes = new TextEncoder();
+  let masterKey = string2bytes.encode("OneKeyToRuleThemAllAndBindThem!!")
 
-    let profile = new neo4j.EnvelopeEncryptionProfile({
-      name: "profile1", //name of the encryption profile,
-      encapsulationService: neo4j.localKeyEncapsulationService(masterKey), //the service responsible for generating, encapsulating and decapsulating Data Encryption Keys (DEKs). The driver provides an implementation that uses a local 256-bit masterkey
-      keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j") // The place to store encapsulated DEKs, must be implemented by the user, an example implementation is provided further down.
-    });
-    var driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
-      encryptionProfiles: [profile]
-    });
+  let profile = new neo4j.EnvelopeEncryptionProfile({
+    name: "RingsOfPower",
+    encapsulationService: neo4j.localKeyEncapsulationService(masterKey),
+    keyRepository: new Neo4jEncapsulatedKeyRecordRepository(keyDriver, "neo4j")
+  });
 
-    if (await driver.encryption.keyManager("profile1").findByAlias("key1") == undefined) {
-      await driver.encryption.keyManager("profile1").create("key1");
-    }
+  // This is the driver the application will use, for encrypted queries
+  let driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
+    encryptionProfiles: [profile]
+  });
 
-    const encryptedValue = await driver.encryption.encrypt({
-      value: "Secret String",
-      keyOptions: { alias: "key1" },
-      encryptionProfile: "profile1",
-      aad: "Additional authenticated (not encrypted) data"
-    });
-    console.log(encryptedValue);
+  // Create/Get a data encryption data
+  let keyManager = await driver.encryption.keyManager("RingsOfPower");
+  if (await keyManager.findByAlias("data-key") == undefined) {
+    await keyManager.create("data-key");
+  }
 
-    var result = await driver.executeQuery(`
-      MERGE (n:Encrypted {val: $encrypted})
-      RETURN n.val as val
-      `,
-      { encrypted: encryptedValue }
-    );
-    console.log(result.records[0]);
+  // Create and store an encrypted value
+  let encryptedValue = await driver.encryption.encrypt({
+    value: "It's a dangerous business, Frodo, going out your door.",
+    keyOptions: { alias: "data-key" },
+    encryptionProfile: "RingsOfPower",
+    aad: "Additional authenticated (not encrypted) data"
+  });
 
-    console.log(await driver.encryption.decrypt({ ciphertext: result.records[0].get("val"), aad: "Additional authenticated (not encrypted) data" }));
+  let result = await driver.executeQuery(`
+    MERGE (n:Encrypted {val: $encrypted})
+    RETURN n.val as val
+    `,
+    { encrypted: encryptedValue }
+  );
+  console.log(result.records[0]);
 
-    await driver.close();
-    await keyDriver.close();
+  // Decrypt the same value
+  let decrypted = await driver.encryption.decrypt({
+    ciphertext: result.records[0].get("val"),
+    aad: "Additional authenticated (not encrypted) data"
+  });
+  console.log(decrypted);
+
+  await driver.close();
+  await keyDriver.close();
 })();
 ----
