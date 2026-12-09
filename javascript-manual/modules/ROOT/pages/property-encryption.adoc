@@ -27,9 +27,9 @@ This is for docs-testing purposes only - provides the necessary setup to later e
 ----
 import neo4j from 'neo4j-driver';
 
-const URI = 'neo4j://localhost';
-const USER = 'neo4j';
-const PASSWORD = 'verysecret';
+const URI = '<database-uri>';
+const USER = '<username>';
+const PASSWORD = '<password>';
 
 /**
  * A sample EncapsulatedKeyRecordRepository implementation using Cypher 25.
@@ -102,6 +102,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id },
       {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
@@ -113,6 +114,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       Neo4jEncapsulatedKeyRecordRepository.FIND_BY_ALIAS_QUERY,
       { alias }, {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
@@ -313,6 +315,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id },
       {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
@@ -324,6 +327,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       Neo4jEncapsulatedKeyRecordRepository.FIND_BY_ALIAS_QUERY,
       { alias }, {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
@@ -637,6 +641,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id },
       {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
@@ -648,6 +653,7 @@ class Neo4jEncapsulatedKeyRecordRepository {
       Neo4jEncapsulatedKeyRecordRepository.FIND_BY_ALIAS_QUERY,
       { alias }, {
         database: this.database,
+        routing: 'READ',
         resultTransformer: Neo4jEncapsulatedKeyRecordRepository.resultTransformer
       }
     );
