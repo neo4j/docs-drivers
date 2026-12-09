@@ -10,7 +10,7 @@ It is also guaranteed to be forward-compatible with the next major release.
 [#install-driver]
 == Install the driver
 
-Use `pip` to install the link:https://pypi.org/project/neo4j/[Neo4j Python Driver] (requires Python >= 3.10):
+Use `pip` to install the link:https://pypi.org/project/neo4j/[Neo4j Python Driver] (compatible with Python 3.11 to 3.15):
 
 [source,bash]
 ----
