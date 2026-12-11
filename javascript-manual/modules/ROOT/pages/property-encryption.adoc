@@ -2,20 +2,20 @@
 :page-role: new-6.3.0
 :page-toclevels: 4
 
-Property Encryption allows Neo4j properties to be encrypted and decrypted on the driver side.
+The driver provides methods to encrypt/decrypt any Neo4j data type into a bytes blob that is then stored in the database, so that your cleartext data never reaches the server.
 
 .Preview feature
 [IMPORTANT]
 ====
-This is a new feature that is a candidate for a future GA status. It enables users to try it out and maintainers to refine and update it. Preview features are not considered to be experimental, temporary, or unstable. However, they may change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
+This is a new feature that is a candidate for a future GA status. It enables you to try it out while maintainers refine and update it. Preview features are not experimental, temporary, or unstable. They may however change more rapidly, without the usual deprecation cycle. Most preview features are granted the GA status unless some unexpected conditions arise.
 ====
 
-
+[#overview]
 == Overview
 
-At a high level, the steps involved in using up property encryption are:
+At a high level, the steps involved in setting up property encryption are:
 
-1. Define a master key. This key is used to generate the data encryption keys, used to encrypt property values. The key can live locally in your application, or as a secret on cloud providers.
+1. Define a master key (not needed if you use a cloud secret manager). This Key Encryption Key is used to generate the Data Encryption Keys, used to encrypt property values.
 2. Implement how data encryption keys are to be stored and retrieved. You can find an example implementation that uses a Neo4j database as storage.
 3. Create an encryption profile, bundling all settings together.
 4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
@@ -45,12 +45,13 @@ let encProfile = new neo4j.EnvelopeEncryptionProfile({
 === Key Encapsulation Service
 
 The Key Encapsulation Service is in charge of generating, encapsulating and decapsulating the keys used to encrypt and decrypt data.
+You can provide your own implementation of the interface `KeyEncapsulationService`, or use one of the provided implementations.
 
 
 [#key-encapsulation-service-local]
 ==== Local
 
-The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`], an implementation of the interface `KeyEncapsulationService` with the following specifics:
+The implementation link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/local-key-encapsulation.js~LocalKeyEncapsulationService.html[`localKeyEncapsulationService`] works with keys local to your application, with the following specifics:
 
 - *Encryption Key* -- AES-256
 - *Encryption algorithm* -- AES-GCM (`AES/GCM/NoPadding`)
@@ -58,7 +59,7 @@ The driver provides link:https://neo4j.com/docs/api/javascript-driver/current/cl
 - *Authentication tag* -- 16 bytes (128 bits)
 - *Additional authenticated data (AAD)* -- optional
 
-It requires a _master key_, used to generate the Data Encryption Keys later used to encrypt/decrypt values.
+It requires a _master key_ (Key Encryption Key), used to generate the Data Encryption Keys later used to encrypt/decrypt values.
 The master key is a 32-byte (256-bit) `Uint8Array`.
 
 .Create a master key
@@ -79,7 +80,7 @@ let encProfile = new neo4j.EnvelopeEncryptionProfile({
 ----
 
 [WARNING]
-If the master key is compromised, all data keys of the related encryption profile are affected.
+If the master key is compromised, all data encryption keys derived from it are affected.
 
 
 [#encapsulated-key-record-repository]
@@ -93,7 +94,7 @@ There's two further implementation constraints:
 - Each key must have a globally (i.e. across all profiles that use the same repository) unique and immutable identifier. The key alias is a mutable, application-level reference that can be reassigned to a different key over time.
 - Each non-void method must return an object of the following shape, with each `Function` yielding a `string`: +
 +
-[source, text]
+[source]
 ----
 {
   encapsulation: Function,  // encapsulated key
@@ -217,7 +218,6 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id, alias },
       { database: this.database }
     );
-    return;
   }
 
   async deleteById(id) {
@@ -226,14 +226,13 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id },
       { database: this.database }
     );
-    return;
   }
 
 }
 ----
 ====
 
-The `Neo4jEncapsulatedKeyRecordRepository` implementation uses an extra `Driver` instance to connect to a Neo4j instance in which data keys can be stored.
+The `Neo4jEncapsulatedKeyRecordRepository` implementation uses an extra `Driver` instance to connect to a Neo4j instance in which data encryption keys can be stored.
 
 .An encryption profile with local encapsulation service and Neo4j key repository
 [source, javascript, test-id=prop-encrypt]
@@ -265,7 +264,7 @@ let driver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD), {
 
 The driver exposes its encryption features via link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/driver.js~Driver.html#instance-member-encryption[`driver.encryption`].
 
-.Create a data key and encrypt a piece of data
+.Create a data encryption key and encrypt a piece of data
 [source, javascript, test-id=prop-encrypt]
 ----
 let keyManager = await driver.encryption.keyManager("RingsOfPower"); // <.>
@@ -281,11 +280,11 @@ let encryptedValue = await driver.encryption.encrypt({ // <.>
 });
 ----
 
-<.> `.keyManager` returns an instance of link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encapsulated-key-manager.js~EncapsulatedKeyManager.html[`EncapsulatedKeyManager`] for the encryption profile `RingsOfPower`. The key manager exposes all methods of the profile's `keyRepository`, but alters the return type of non-void functions to yield a link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L83[`EncapsulatedKey`].
+<.> `.keyManager` returns an instance of link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encapsulated-key-manager.js~EncapsulatedKeyManager.html[`EncapsulatedKeyManager`] for the encryption profile `RingsOfPower`. The key manager exposes all methods of the profile's `keyRepository`, but alters the return type of non-void functions to yield an link:https://github.com/neo4j/neo4j-javascript-driver/blob/6.x/packages/core/src/encryption/encapsulated-key.ts#L83[`EncapsulatedKey`].
 <.> A key aliased `data-key` is generated, if it doesn't exist already.
 <.> link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-encrypt[`.encrypt`] produces an encrypted value. It returns a `Int8Array` ready to be saved in a property in a Neo4j database.
 <.> Value to be encrypted. Can be any one of the xref:data-types.adoc[Neo4j-supported types].
-<.> Alias of the data key to use for encryption.
+<.> Alias of the data encryption key to use.
 <.> Name of the encryption profile to use. Must match one of the profiles provided to `encryptionProfiles` when xref:driver-enc-profile[instantiating the driver].
 <.> Additional Authenticated Data (AAD) is optional, non-secret data that is authenticated together with the encrypted value but is not itself encrypted. The same AAD must be provided during decryption. Supported types for AAD are: `DATE, INTEGER, LOCAL TIME, POINT, STRING, ZONED TIME, UUID, BYTES`.
 
@@ -306,7 +305,7 @@ var result = await driver.executeQuery(`
 [#decrypt]
 == Decrypt property values
 
-The method link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-decrypt[`.decrypt`] allows to decrypt an encrypted value.
+The method link:https://neo4j.com/docs/api/javascript-driver/current/class/lib6/encryption/encryption.js~EncryptionService.html#instance-method-decrypt[`.decrypt`] allows you to decrypt an encrypted value.
 
 .Decrypt an encrypted value
 [source, javascript, test-id=prop-encrypt]
@@ -317,7 +316,7 @@ await driver.encryption.decrypt({
 });
 ----
 
-<.> The encrypted value, as a `Int8Array`.
+<.> The encrypted value, as an `Int8Array`.
 <.> The same AAD given when the value was encrypted.
 
 [TIP]
@@ -338,16 +337,15 @@ await driver.encryption.decrypt({
 [#caching]
 == Caching
 
-An <<encryption-profile>> supports two types of caching, both of which can be configured when creating an encryption profile:
+xref:encryption-profile[Encryption profiles] support two types of caching, both of which can be configured on profile creation:
 
 * <<key-cache>>
 * <<key-alias-index>>
 
-[NOTE]
-Each profile instance maintains its own dedicated caches.
+Key operations via the <<encapsulated-key-record-repository>> automatically update the caches accordingly.
 
 [NOTE]
-Key operations via the <<encapsulated-key-record-repository>> automatically update the caches accordingly.
+Each profile instance maintains its own dedicated caches.
 
 
 [#key-cache]
@@ -356,7 +354,7 @@ Key operations via the <<encapsulated-key-record-repository>> automatically upda
 Decapsulated data encryption keys are cached by default to avoid repeatedly resolving and decapsulating the same
 key.
 
-The key cache is bounded and uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries whose TTL has expired are treated as cache misses and are not used.
+The key cache uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries whose TTL has expired are treated as cache misses and are not used.
 
 The key cache is keyed by the key's globally unique identifier and has a configurable maximum size and time-to-live (TTL). The default size is `100` and TTL is `15` minutes.
 
@@ -384,7 +382,7 @@ To disable the key cache, set `keyCacheMaxSize` to `0`.
 Aliases are resolved through a key alias index that maps aliases to key identifiers. The alias index does not contain
 key material.
 
-Like the key cache, the alias index is bounded and uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries that have exceeded their configured TTL are treated as cache misses and are not used.
+Like the key cache, the alias index uses a least-recently-used (LRU) eviction policy when its maximum size is reached. Entries that have exceeded their configured TTL are treated as cache misses and are not used.
 
 The alias index has its own configurable maximum size and TTL. The default size is `100` and TTL is `15` seconds.
 
@@ -407,7 +405,7 @@ The key alias index is disabled when the key cache is disabled. To disable it in
 
 ////
 
-This is for docs-testing purposes only - closes the async function opened in setup.
+This is for docs-testing purposes only - closes the driver objects to avoid hanging.
 
 [source, javascript, test-id=prop-encrypt]
 ----
@@ -542,7 +540,6 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id, alias },
       { database: this.database }
     );
-    return;
   }
 
   async deleteById(id) {
@@ -551,7 +548,6 @@ class Neo4jEncapsulatedKeyRecordRepository {
       { id },
       { database: this.database }
     );
-    return;
   }
 
 }
@@ -562,8 +558,8 @@ class Neo4jEncapsulatedKeyRecordRepository {
   const USER = '<username>';
   const PASSWORD = '<password>';
 
-  // The `keyDriver` instance provides connection to a Neo4j instance in which data keys
-  // can be stored, and is needed for `Neo4jEncapsulatedKeyRecordRepository`.
+  // The `keyDriver` instance provides connection to a Neo4j instance in which data encryption
+  // keys can be stored, and is needed for `Neo4jEncapsulatedKeyRecordRepository`.
   let keyDriver = neo4j.driver(URI, neo4j.auth.basic(USER, PASSWORD));
 
   let string2bytes = new TextEncoder();
