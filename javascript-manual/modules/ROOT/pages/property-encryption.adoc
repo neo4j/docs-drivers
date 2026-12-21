@@ -20,6 +20,7 @@ At a high level, the steps involved in setting up property encryption are:
 3. Create an encryption profile, bundling all settings together.
 4. Instantiate a `Driver` object with the encryption profile. This `Driver` instance will support encryption and decryption.
 
+You can find a xref:full-example[full example] at the bottom of the page.
 
 [#encryption-profile]
 == Encryption profile
